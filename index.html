@@ -1,0 +1,91 @@
+<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Shadow Strike</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#060917;display:grid;place-items:center;height:100vh;color:#eef8ff;font:600 16px system-ui,Arial}
+main{width:min(100vw,52.94vh);position:relative;overflow:hidden;background:linear-gradient(160deg,#ff969622,transparent 60%),#0b1226}
+canvas{width:100%;display:block}
+button,select{border:none;border-radius:12px;font:700 16px system-ui,Arial;padding:10px 14px;background:#202c47;color:white}
+header{display:flex;align-items:center;justify-content:space-around;height:8vh;direction:ltr;position:absolute;inset:0 0 auto}
+footer{position:absolute;inset:auto 10px 0;text-align:center;height:9%;font:600 clamp(11px,2vh,16px)/1.4 system-ui;color:#cedcf2;display:grid;align-items:center}
+section{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:4%;justify-content:space-between;background:linear-gradient(#081024 5%,#08102430 34%,#08102444 53%,#081024 70%)}
+h1{font:900 italic min(9vw,4.6vh) Arial;letter-spacing:-.04em;margin:8px 0;color:white;text-shadow:0 3px #ff969655}
+#go{background:#ff9696;color:#070e21;width:85%;height:7.5vh;font-size:20px;margin:1vh 0}
+p{margin:1vh auto;font-size:clamp(13px,2.1vh,18px);line-height:1.5}
+small,b{color:#ff9696}small{font:700 12px monospace;letter-spacing:2px}
+#sub{background:transparent;color:#bdd0ed;padding:6px}div{width:100%} [hidden]{display:none}
+</style>
+<main><canvas width="720" height="1360" id="cv"></canvas><header><b id="lv"></b><span id="hud"></span><button id="pause">Ⅱ</button></header><footer id="guide"></footer>
+<section id="screen"><div><small>HAMOUCHA　/　9</small><h1>Shadow Strike</h1><select id="lang"><option>English</option><option>Français</option><option>العربية</option></select></div>
+<div><b id="headline"></b><p id="hint"></p><button id="go"></button><br><button id="sub"></button></div></section></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id),canvas=$('cv'),g=canvas.getContext('2d'),C='#ff9696',D='#0c142b',W='#f4f9ff',R='#ff627c',B='#293653',Y='#ffcf67',key='mh9',nameGame='Shadow Strike',help="Tap only the masked red targets before they fade.|Touchez seulement les cibles rouges avant leur disparition.|المس الأقنعة الحمراء فقط قبل اختفائها.",sym='✧'
+const {sin,cos,PI,round,abs,floor,ceil,min,max,hypot,sqrt,random,atan2}=Math,TAU=PI*2,rand=n=>floor(random()*n),pick=a=>a[rand(a.length)],clamp=(x,a,b)=>min(b,max(a,x)),range=n=>Array.from({length:n},(_,i)=>i),shuffle=a=>{for(let i=a.length-1;i>0;i--){let j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+let store=(k,v)=>{try{if(v==null)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}}
+let L=Number(store('mh_lang')||(['en','fr','ar'].indexOf(navigator.language.slice(0,2))<0?0:['en','fr','ar'].indexOf(navigator.language.slice(0,2)))),tr=s=>s.split('|')[L]
+let phase='home',level=1,score=0,best=+store(key)||0,goal=0,hp=3,t=0,clock=0,dt=0,last=0,held=false,mx=180,my=420,fx=[],cool=0,frame,click,drag,lift,details='',flash=0
+g.scale(2,2)
+function box(x,y,w,h,c=B,r=7){if(w<=0||h<=0)return;g.fillStyle=c;g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,min(r,h/2,w/2));else g.rect(x,y,w,h);g.fill()}
+function dot(x,y,r,c=C){g.fillStyle=c;g.beginPath();g.arc(x,y,max(.01,r),0,TAU);g.fill()}
+function ring(x,y,r,c=C,w=3,a=0,b=TAU){g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(x,y,max(.01,r),a,b);g.stroke()}
+function line(x,y,X,Z,c=C,w=3){g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(x,y);g.lineTo(X,Z);g.strokeStyle=c;g.stroke()}
+function text(s,x,y,z=20,c=W,m=334){g.textAlign='center';g.textBaseline='middle';g.fillStyle=c;g.font='bold '+z+'px Arial, sans-serif';g.fillText(s,x,y,m)}
+function poly(x,y,r,n=6,a=0,c=C){g.beginPath();for(let i=0;i<n;i++)g.lineTo(x+r*cos(a+i*TAU/n),y+r*sin(a+i*TAU/n));g.closePath();g.fillStyle=c;g.fill()}
+function gem(x,y,r=13,c=C){poly(x,y,r,6,clock,c);poly(x,y,r*.56,6,-clock,D);dot(x,y,r*.22,W)}
+function burst(x,y,c=C){for(let i=0;i<14;i++)fx.push({x,y,v:random()*120+20,a:random()*TAU,c,f:.45})}
+function over(p){phase=p;held=false;best=max(best,score);store(key,best);menu()}
+function hurt(x=180,y=320){if(phase!=='play'||cool>0)return;cool=.48;flash=.2;burst(x,y,R);if(--hp<1)over('lost')}
+function point(x=180,y=320,n=1){if(phase!=='play')return;burst(x,y);score+=n;if(score>=goal)over('won')}
+const empty=()=>{}
+function start(l=1){level=l;hp=3;score=t=cool=flash=0;goal=8+level;fx=[];details='';held=false;frame=click=drag=lift=empty;phase='play';setup();menu()}
+function board(n,rows,draw,tap){
+let s=min(320/n,436/rows),l=(360-s*n)/2,h=(552-s*rows)/2
+frame=()=>{for(let i=0;i<rows*n;i++){let x=l+s*(i%n),y=h+s*floor(i/n);box(x+3,y+3,s-6,s-6,B,10);draw(i,x+s/2,y+s/2,s)}}
+click=(x,y)=>{let a=floor((x-l)/s),b=floor((y-h)/s);if(a>=0&&a<n&&b>=0&&b<rows)tap(a+n*b,x,y)}
+}
+function near(i,j,n){return abs(i%n-j%n)+abs(floor(i/n)-floor(j/n))===1}
+function tile(x,y,s,c,v='',z=26){box(x-s/2+4,y-s/2+4,s-8,s-8,c,10);text(v,x,y,z,D,s-12)}
+function setup(){
+let a=[],next=0
+click=(x,y)=>{let p=a.find(p=>hypot(x-p.x,y-p.y)<38);if(p){p.bad?point(x,y):hurt(x,y);a.splice(a.indexOf(p),1)}}
+frame=()=>{if(t>next){let r=pick(range(12).filter(i=>!a.some(p=>p.i===i)));if(r!==undefined)a.push({i:r,x:60+r%3*120,y:76+floor(r/3)*126,bad:random()<.76,end:t+max(.8,2-level*.1)});next=t+.63}
+for(let p of a){dot(p.x,p.y,31,p.bad?R:C);box(p.x-26,p.y-10,52,16,D);for(let i of [-1,1])dot(p.x+i*11,p.y-2,4,W);ring(p.x,p.y,38,W,2,0,(p.end-t)*PI);if(t>p.end&&p.bad)hurt(p.x,p.y)}
+a=a.filter(p=>p.end>t)}
+
+}
+function menu(){
+$('lang').selectedIndex=L;document.documentElement.lang=['en','fr','ar'][L];document.body.dir=L>1?'rtl':'ltr'
+let play=phase==='play',home=phase==='home',paused=phase==='pause',win=phase==='won'
+$('screen').hidden=play;$('guide').hidden=$('pause').hidden=!play;$('guide').textContent=$('hint').textContent=tr(help)
+$('headline').textContent=(home?tr('Best|Record|أفضل نتيجة')+' '+best:(paused?tr('Paused|Pause|متوقف'):win?tr('Level cleared|Niveau réussi|اكتمل المستوى'):tr('Time to retry|Fin de partie|انتهت الجولة'))+' · '+score+'/'+goal)
+$('go').textContent=tr(home?'Play|Jouer|ابدأ':paused?'Resume|Continuer|متابعة':win?'Next level|Niveau suivant|المستوى التالي':'Retry|Réessayer|أعد المحاولة')
+$('sub').textContent=home?'MR-HAMOUCHA':tr('Main menu|Accueil|الرئيسية');$('sub').disabled=home
+}
+$('lang').onchange=e=>{L=e.target.selectedIndex;store('mh_lang',L);menu()}
+$('go').onclick=()=>{if(phase==='pause'){phase='play';menu()}else start(phase==='won'?level+1:phase==='lost'?level:1)}
+$('sub').onclick=()=>{phase='home';menu()}
+$('pause').onclick=()=>{if(phase==='play')over('pause')}
+document.onvisibilitychange=()=>{if(document.hidden)$('pause').onclick()}
+function coords(e){let r=canvas.getBoundingClientRect();mx=(e.clientX-r.left)*360/r.width;my=clamp((e.clientY-r.top)*680/r.height-60,0,550)}
+canvas.onpointerdown=e=>{if(phase!=='play'||held)return;canvas.setPointerCapture(e.pointerId);coords(e);held=true;click(mx,my)}
+canvas.onpointermove=e=>{if(phase==='play'&&held){coords(e);drag(mx,my)}}
+canvas.onpointerup=e=>{if(held&&phase==='play'){coords(e);lift(mx,my)}held=false};canvas.onpointercancel=()=>held=false
+function loop(now){
+dt=min(.04,(now-last)/1000);last=now;clock+=dt;g.clearRect(0,0,360,680)
+for(let i=0;i<76;i++){let x=i*157%360,y=(i*i*47+clock*(3+i%9))%690;dot(x,y,1+i%2*.4,C+'42')}
+g.save();g.translate(0,60)
+if(phase==='home'){
+let y=226;for(let i=0;i<7;i++)ring(180,y,65+i*11,i%2?C+'55':C+'99',2,i-clock*.5,i-clock*.5+3.7)
+for(let i=0;i<6;i++)gem(180+117*cos(clock*.5+i*PI/3),y+117*sin(clock*.5+i*PI/3),7+i%3*3,i%2?C:W)
+g.save();g.translate(180,y);g.rotate(.12*sin(clock*2));poly(0,0,65,6,PI/6,C);poly(0,0,57,6,PI/6,D);text(sym,0,1,58,C,88);g.restore()
+}else if(phase==='play'){
+t+=dt;cool-=dt;flash-=dt
+g.save();g.beginPath();g.rect(0,0,360,550);g.clip();frame();g.restore()
+for(let p of fx){p.x+=cos(p.a)*p.v*dt;p.y+=sin(p.a)*p.v*dt;p.f-=dt;dot(p.x,p.y,p.f*6,p.c)}fx=fx.filter(p=>p.f>0)
+if(flash>0)box(0,0,360,550,'#ff50602b')
+}else{text(score+' / '+goal,180,235,53,C)}
+g.restore();$('lv').textContent=phase==='play'?tr('LV|Niv.|مرحلة')+' '+level:'';$('hud').textContent=phase==='play'?score+'/'+goal+'   ♥ '+hp+'   '+details:''
+requestAnimationFrame(loop)}
+menu();requestAnimationFrame(loop)
+</script></html>
